@@ -8,6 +8,11 @@
 #  대신 `gh-pages` 브랜치를 푸시하면 GitHub가 Pages를 자동 활성화/재빌드해 줍니다.)
 # 그래서 이 스크립트는 main과 gh-pages 양쪽에 같은 내용을 올립니다.
 #
+# PWA: 이 디렉토리의 manifest.json · sw.js · icon-192.png · icon-512.png ·
+#      robots.txt 는 저장소에 커밋되어 함께 배포되며, 아래 1) 단계가 index.html 에
+#      manifest 링크 / apple-touch-icon / noindex 메타 / 서비스 워커 등록을
+#      매번(멱등하게) 다시 넣어 줍니다. 즉 HTML을 다시 생성해도 PWA 설정은 유지됩니다.
+#
 # 사용법: bash documents/gh-pages-bbambbamz-office/deploy.sh
 set -euo pipefail
 
@@ -18,11 +23,19 @@ OUT="$HERE/index.html"
 
 cd "$HERE"
 
-# 1) 최신 HTML에서 index.html 재생성 (앱 메타 태그/아이콘 자동 보정)
+# 0) PWA 필수 파일 확인
+for f in manifest.json sw.js robots.txt icon-192.png icon-512.png; do
+  [ -f "$f" ] || { echo "PWA 파일 누락: $f"; exit 1; }
+done
+
+# 1) 최신 HTML에서 index.html 재생성 (앱 메타 태그/아이콘/PWA 설정 자동 보정)
 python3 - "$SRC" "$OUT" <<'PY'
 import sys
+
 src, dst = sys.argv[1], sys.argv[2]
 html = open(src, encoding='utf-8').read()
+
+# (1-1) 홈 화면 추가용 메타 태그 + 파비콘
 anchor = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
 extra = anchor + '''
 <meta name="mobile-web-app-capable" content="yes">
@@ -34,6 +47,34 @@ extra = anchor + '''
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff8fb1'/%3E%3Ctext x='32' y='44' font-family='-apple-system,Segoe UI,Roboto,sans-serif' font-size='34' font-weight='700' fill='%23ffffff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">'''
 if anchor in html and 'mobile-web-app-capable' not in html:
     html = html.replace(anchor, extra, 1)
+
+# (1-2) PWA: manifest + apple-touch-icon + 검색엔진 noindex
+if 'rel="manifest"' not in html:
+    pwa_head = '''<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="robots" content="noindex, nofollow">'''
+    for head_anchor in ('<meta name="theme-color" content="#f3f4f9">', '</title>'):
+        if head_anchor in html:
+            html = html.replace(head_anchor, head_anchor + '\n' + pwa_head, 1)
+            break
+    else:
+        sys.exit('index.html: <head> 앵커를 찾지 못했습니다')
+
+# (1-3) PWA: 서비스 워커 등록 (</body> 직전)
+if 'serviceWorker' not in html:
+    sw_snippet = '''<script>
+/* PWA: 서비스 워커 등록 — 안드로이드 Chrome '앱 설치' 조건 + 오프라인 폴백 */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+'''
+    if '</body>' not in html:
+        sys.exit('index.html: </body>를 찾지 못했습니다')
+    html = html.replace('</body>', sw_snippet + '</body>', 1)
+
 open(dst, 'w', encoding='utf-8').write(html)
 print('index.html ok:', len(html), 'chars')
 PY
