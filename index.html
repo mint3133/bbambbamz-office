@@ -287,6 +287,9 @@
     border:4px solid transparent;border-top-color:#fff;
   }
   .walker.say .bubble{opacity:1;transform:translate(calc(-50% + var(--bx,0px)),-1px) scale(1)}
+  .walker.below .bubble{bottom:auto;top:calc(100% - 2px);transform:translate(calc(-50% + var(--bx,0px)),-3px) scale(.82);transform-origin:50% -20%}
+  .walker.below.say .bubble{transform:translate(calc(-50% + var(--bx,0px)),2px) scale(1)}
+  .walker.below .bubble::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#fff}
   .spark{
     position:absolute;left:50%;top:44%;font-size:9px;line-height:1;pointer-events:none;
     animation:spark .85s ease-out forwards;--dx:0px;--dy:-15px;
@@ -989,12 +992,28 @@
       speaker = this;
       this.bubble.textContent = text;
       this.bubble.style.setProperty("--bx", "0px");
+      this.el.classList.remove("below");
       this.el.classList.add("say");
-      var lr = layer.getBoundingClientRect(), er = this.el.getBoundingClientRect();
-      var half = this.bubble.offsetWidth / 2 + 6;
-      var cx = er.left + er.width / 2 - lr.left;
-      if (cx - half < 0) { this.bubble.style.setProperty("--bx", (half - cx).toFixed(0) + "px"); }
-      else if (cx + half > lr.width) { this.bubble.style.setProperty("--bx", (lr.width - cx - half).toFixed(0) + "px"); }
+
+      /* 말풍선이 지도 핀을 가리면 캐릭터 아래쪽으로 내리고, 지도 밖으로 나가면 안으로 당김 */
+      var bw = this.bubble.offsetWidth, bh = this.bubble.offsetHeight;
+      var er = this.el.getBoundingClientRect();
+      var cx = er.left + er.width / 2;
+      var box = { l: cx - bw / 2, r: cx + bw / 2, t: er.top - bh - 1, b: er.top - 1 };
+      var hit = false;
+      pills.forEach(function (p) {
+        var r = p.getBoundingClientRect();
+        if (box.l < r.right && box.r > r.left && box.t < r.bottom && box.b > r.top) { hit = true; }
+      });
+      if (hit) {
+        this.el.classList.add("below");
+        box.t = er.bottom - 1;
+        box.b = er.bottom + bh;
+      }
+      var lr = layer.getBoundingClientRect(), shift = 0;
+      if (box.l < lr.left + 4) { shift = lr.left + 4 - box.l; }
+      else if (box.r > lr.right - 4) { shift = lr.right - 4 - box.r; }
+      if (shift) { this.bubble.style.setProperty("--bx", shift.toFixed(0) + "px"); }
       clearTimeout(this.btimer);
       this.btimer = setTimeout(function () { self.el.classList.remove("say"); if (speaker === self) { speaker = null; } }, ms || 2100);
     };
