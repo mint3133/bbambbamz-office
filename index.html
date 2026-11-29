@@ -851,6 +851,10 @@
     var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
     function reduced() { return !!(mq && mq.matches); }
     function still() { return reduced() || !document.body.classList.contains("motion"); }
+    function officeHidden() {
+      var p = document.getElementById("panel-office");
+      return !p || !p.classList.contains("active");
+    }
 
     /* 좌표는 지도 이미지 기준 %(가로·세로). 전부 바닥 위 지점만 골랐어요. */
     var CAST = {
@@ -955,7 +959,7 @@
 
     Walker.prototype.step = function () {
       var self = this;
-      if (still() || document.hidden) { this.wait(1500); return; }
+      if (still() || document.hidden || officeHidden()) { this.wait(1600); return; }
       var j = this.next();
       var spot = this.cfg.route[j];
       if (!spot) { this.wait(1200); return; }
