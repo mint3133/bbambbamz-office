@@ -28,6 +28,11 @@ for f in manifest.json sw.js robots.txt icon-192.png icon-512.png; do
   [ -f "$f" ] || { echo "PWA 파일 누락: $f"; exit 1; }
 done
 
+# 0-b) 치이카와 루틴체크(/routine/) 동봉 확인
+#     gh-pages를 main 내용으로 덮어쓰므로, routine/ 폴더가 이 디렉토리에 없으면
+#     재배포 때 /routine/ 페이지가 지워집니다. 그래서 여기서 막습니다.
+[ -f routine/index.html ] || { echo "routine/index.html 누락: /routine/ 배포가 지워질 수 있어 중단합니다"; exit 1; }
+
 # 1) 최신 HTML에서 index.html 재생성 (앱 메타 태그/아이콘/PWA 설정 자동 보정)
 python3 - "$SRC" "$OUT" <<'PY'
 import sys
